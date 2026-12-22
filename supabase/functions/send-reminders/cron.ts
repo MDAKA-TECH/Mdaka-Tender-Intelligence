@@ -1,6 +1,6 @@
 // Sending logic for send-reminders, kept apart from the HTTP handler so it can be tested.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
-import { buildAlertEmail, buildEmail, type Alert, type Email, type Group } from './email.ts';
+import { buildAlertEmail, buildEmail, buildTenderAlertEmail, type Alert, type AlertDigest, type Email, type Group } from './email.ts';
 
 export type Sender = (to: string[], email: Email, idempotencyKey: string) => Promise<void>;
 
@@ -30,6 +30,12 @@ export interface Db {
   cleanupDone(done: number[], failed: number[], error: string | null): Promise<void>;
 }
 
+// New tender alerts (migration 0010). Kept apart from Db so older tests and fakes stay valid.
+export interface TenderAlertDb {
+  tenderAlerts(): Promise<AlertDigest[]>;
+  finishTenderAlerts(companyId: string, tenderIds: string[]): Promise<void>;
+}
+
 export interface CleanupItem {
   id: number;
   bucket: 'tenders' | 'vault';
@@ -39,8 +45,17 @@ export interface CleanupItem {
 // Removes files from a storage bucket. Files that are already gone are not an error.
 export type Remover = (bucket: string, paths: string[]) => Promise<void>;
 
-export function supabaseDb(sb: SupabaseClient): Db {
+export function supabaseDb(sb: SupabaseClient): Db & TenderAlertDb {
   return {
+    async tenderAlerts() {
+      const { data, error } = await sb.rpc('claim_tender_alerts', { p_max: 25 });
+      if (error) throw new Error(`claim_tender_alerts: ${error.message}`);
+      return (data ?? []) as AlertDigest[];
+    },
+    async finishTenderAlerts(companyId, tenderIds) {
+      const { error } = await sb.rpc('finish_tender_alerts', { p_company: companyId, p_tender_ids: tenderIds });
+      if (error) throw new Error(`finish_tender_alerts: ${error.message}`);
+    },
     async claim() {
       const { data, error } = await sb.rpc('claim_due_reminders', { p_limit: 200 });
       if (error) throw new Error(`claim_due_reminders: ${error.message}`);
@@ -152,3 +167,28 @@ export async function runCron(db: Db, send: Sender, appUrl: string, now = new Da
   return summary;
 }
 
+
+// Morning email of new feed tenders matching each company's keywords. claim_tender_alerts only returns
+// companies after 07:00 SAST that haven't had today's email, so running this hourly sends one a day.
+// A failed send isn't marked done, so the next hour tries again.
+export async function sendTenderAlerts(db: TenderAlertDb, send: Sender, appUrl: string, now = new Date()) {
+  const summary = { companies: 0, emails: 0, tenders: 0, errors: [] as string[] };
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(now);
+  for (const d of await db.tenderAlerts()) {
+    summary.companies++;
+    const ids = d.tenders.map((t) => t.id);
+    try {
+      const email = buildTenderAlertEmail(d, appUrl, now);
+      const to = (d.recipients ?? []).map((r) => r.email).filter(Boolean);
+      if (email && to.length) {
+        await send(to, email, `tender-alerts-${d.company_id}-${day}`);
+        summary.emails++;
+        summary.tenders += ids.length;
+      }
+      await db.finishTenderAlerts(d.company_id, ids); // nothing new today also counts as today's check
+    } catch (e) {
+      summary.errors.push(`${d.company_name}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return summary;
+}

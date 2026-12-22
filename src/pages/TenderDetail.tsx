@@ -38,9 +38,18 @@ export default function TenderDetail({ id, company, user, onBack, onOpenVault }:
   const [exporting, setExporting] = useState(false);
   const [rev, setRev] = useState(0); // bump to reload reminders + activity
   const [aiLoadError, setAiLoadError] = useState<string | null>(null);
+  // Added from Find tenders: the worker is fetching the documents from eTenders.
+  const [importJob, setImportJob] = useState<{ status: 'queued' | 'downloading' | 'done' | 'failed'; error: string | null } | null>(null);
   usePageTitle(tender ? tender.reference_no || tender.description || 'Untitled tender' : 'Tender');
 
   const loadFiles = useCallback(async () => {
+    supabase
+      .from('tender_imports')
+      .select('status, error')
+      .eq('tender_id', id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .then(({ data }) => setImportJob((data?.[0] as typeof importJob) ?? null));
     const { data, error: e } = await supabase.from('tender_files').select(FILE_COLS).eq('tender_id', id).order('created_at');
     if (e) return setError(friendlyError(e));
     setFiles(data as TenderFile[]);
@@ -89,7 +98,8 @@ export default function TenderDetail({ id, company, user, onBack, onOpenVault }:
 
   // Poll while the worker still has files to read or an AI run to do.
   const filesPending = files?.some((f) => f.status === 'queued' || f.status === 'extracting') ?? false;
-  const pending = filesPending || ai?.ai_status === 'queued' || ai?.ai_status === 'running';
+  const importing = importJob?.status === 'queued' || importJob?.status === 'downloading';
+  const pending = filesPending || importing || ai?.ai_status === 'queued' || ai?.ai_status === 'running';
   useEffect(() => {
     if (!pending) return;
     const t = window.setInterval(() => {
@@ -203,13 +213,28 @@ export default function TenderDetail({ id, company, user, onBack, onOpenVault }:
           <input type="file" accept={TENDER_FILE_ACCEPT} multiple hidden disabled={uploading} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
         </label>
       </div>
+      {importing && (
+        <div className="callout" style={{ margin: 16, marginBottom: 0 }} role="status">
+          <b>Fetching the documents from eTenders…</b>
+          They'll appear here in a minute or two, then they're read and the checklist builds itself.
+        </div>
+      )}
+      {importJob?.status === 'failed' && files.length === 0 && (
+        <div className="callout warn" style={{ margin: 16, marginBottom: 0 }}>
+          <b>Couldn't fetch the documents</b>
+          {importJob.error ?? 'Download them from eTenders and add them here.'}
+        </div>
+      )}
+      {importJob?.status === 'done' && importJob.error && (
+        <p className="small muted" style={{ margin: '12px 16px 0' }}>{importJob.error}</p>
+      )}
       {stuck && (
         <div className="callout warn" style={{ margin: 16, marginBottom: 0 }}>
           <b>Files are still waiting to be read</b>
           The reading service hasn't picked them up yet. It usually starts within a minute; if this stays, the worker server may be off.
         </div>
       )}
-      {files.length === 0 ? (
+      {files.length === 0 && importing ? null : files.length === 0 ? (
         <div className="empty-state">
           <b>No documents yet</b>
           <p className="muted">Add the tender document and its annexures, as PDF or Word. Each one is read page by page, then the AI builds your checklist.</p>

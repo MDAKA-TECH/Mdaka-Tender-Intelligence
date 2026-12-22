@@ -93,6 +93,28 @@ up are deleted after 7 days by a nightly job.
 Until step 2 is done, uploading from the landing page says "Trying without an account is not switched
 on yet" and points to Create an account.
 
+## 3D. New tender alerts (eTender Portal)
+
+Companies set keywords under **Find tenders**. The worker reads new government tenders from National
+Treasury's eTender Portal open data (https://data.etenders.gov.za, free, no key) every 3 hours; every
+morning after 07:00 the hourly send-reminders run emails each company the new matches. "Add to Tender
+Intelligence" creates the tender and the worker downloads its documents from eTenders.
+
+1. Run `supabase/migrations/0010_tender_alerts.sql` in the SQL editor.
+2. Update the worker on the server: `bash /opt/tender-intel/worker/deploy/update-worker.sh`.
+   The log should show `Tender feed on (eTenders, every 3 h)` and, a minute later,
+   `Tender feed: N tenders from eTenders (last 7 day(s))`.
+   To check the feed by hand: `docker exec tender-worker python feed.py --test`.
+3. Redeploy the email function: `supabase functions deploy send-reminders --no-verify-jwt`.
+4. The `send-reminders` cron job must be running (see `cron_send_reminders.sql`): it sends the morning email.
+
+Notes:
+- The feed covers national and provincial departments and public entities that publish on eTenders.
+  Most municipalities and SOEs are not in it.
+- The eTenders API sometimes fails a whole page because of one broken record; the worker reads such a
+  page one record at a time and skips only the broken one.
+- `ETENDERS_FEED=off` in `~/tender-worker.env` turns the feed off; `ETENDERS_FEED_HOURS` changes how often it runs.
+
 ## 4A. Worker on Oracle Cloud, free (about 45 minutes the first time)
 
 Files: `worker/deploy/oracle-cloud-init.yaml`, `worker/deploy/setup-worker.sh`, `worker/deploy/update-worker.sh`.

@@ -124,3 +124,50 @@ Deno.test('storage cleanup: removes queued files per bucket, keeps failures for 
   assertEquals(finished, [[[1, 2], [3], 'Storage 500']]);
   assertEquals(s, { removed: 2, failed: 1 });
 });
+
+// ---------------------------------------------------------------- new tender alerts
+import { buildTenderAlertEmail, type AlertDigest } from './email.ts';
+import { sendTenderAlerts, type TenderAlertDb } from './cron.ts';
+
+const digest = (n: number, total = n): AlertDigest => ({
+  company_id: 'c1', company_name: 'Mdaka Tech', keywords: ['software', 'website'],
+  recipients: [{ email: 'a@x.test', name: 'A' }, { email: 'b@x.test', name: 'B' }], total,
+  tenders: Array.from({ length: n }, (_, i) => ({
+    id: `p${i}`, ocid: `ocds-${i}`, reference_no: `RFQ ${i}/2026`, description: `Development of a <web> SOFTWARE system ${i}`,
+    buyer: 'Dept of Justice', category: 'consultingServices', method: 'Request for Quotation',
+    closing_at: '2026-11-02T09:00:00Z', document_count: i,
+  })),
+});
+
+Deno.test('tender alert email', () => {
+  const e = buildTenderAlertEmail(digest(2, 5), 'https://app.test/', NOW)!;
+  assertEquals(e.subject, '5 new tenders match your keywords');
+  assertStringIncludes(e.text, 'match your keywords (software, website)');
+  assertStringIncludes(e.text, 'RFQ 1/2026 · Dept of Justice · Consulting services · Request for Quotation');
+  assertStringIncludes(e.text, 'Closes Mon, 2 Nov 2026, 11:00 (in 7 days). 1 document on eTenders.');
+  assertStringIncludes(e.text, 'Add to Tender Intelligence: https://app.test/#/opportunities/p0');
+  assertStringIncludes(e.text, '+3 more: https://app.test/#/opportunities');
+  assertStringIncludes(e.html, '&lt;web&gt;');
+  assertStringIncludes(e.html, 'href="https://data.etenders.gov.za"');
+  assertEquals(buildTenderAlertEmail(digest(0), 'https://app.test', NOW), null);
+  assertEquals(buildTenderAlertEmail(digest(1), 'https://app.test', NOW)!.subject, 'New tender: Development of a <web> SOFTWARE system 0');
+});
+
+Deno.test('tender alerts: one email per company, marked done; failures retried next hour', async () => {
+  const finished: string[][] = [];
+  const db: TenderAlertDb = {
+    tenderAlerts: async () => [digest(2), { ...digest(0), company_id: 'c2', company_name: 'Quiet Co' }, { ...digest(1), company_id: 'c3', company_name: 'Fails Co' }],
+    finishTenderAlerts: async (c, ids) => { finished.push([c, ...ids]); },
+  };
+  const sent: { to: string[]; key: string }[] = [];
+  const send: Sender = async (to, _e, key) => {
+    if (key.includes('c3')) throw new Error('Resend 500');
+    sent.push({ to, key });
+  };
+  const s = await sendTenderAlerts(db, send, 'https://app.test', NOW);
+  assertEquals(s.emails, 1);
+  assertEquals(sent[0].to, ['a@x.test', 'b@x.test']);
+  assertEquals(sent[0].key, 'tender-alerts-c1-2026-10-26');
+  assertEquals(finished, [['c1', 'p0', 'p1'], ['c2']]);          // c3 failed: not marked, retried
+  assertEquals(s.errors, ['Fails Co: Resend 500']);
+});

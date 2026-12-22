@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Building2, FolderLock, Layers, LogOut, type LucideIcon } from 'lucide-react';
+import { Building2, FolderLock, Layers, LogOut, Radar, type LucideIcon } from 'lucide-react';
 import { useAuth } from './lib/auth';
 import { supabaseConfigured } from './lib/supabase';
 import type { AppUser, Company } from './lib/types';
@@ -10,16 +10,18 @@ import Vault from './pages/Vault';
 import CompanyPage from './pages/Company';
 import Tenders from './pages/Tenders';
 import TenderDetail from './pages/TenderDetail';
+import Opportunities from './pages/Opportunities';
 import Legal from './pages/Legal';
 import GuestStart from './pages/GuestStart';
 import FinishSignup from './pages/FinishSignup';
 import { GuestBanner, GuestGate, SignUpCtx, SignUpModal } from './components/guest';
 
-type Route = { page: 'tenders' } | { page: 'tender'; id: string } | { page: 'vault' } | { page: 'company' };
+type Route = { page: 'tenders' } | { page: 'tender'; id: string } | { page: 'opportunities'; id?: string } | { page: 'vault' } | { page: 'company' };
 type Page = Route['page'];
 
 const NAV: { page: Page; label: string; short: string; icon: LucideIcon }[] = [
   { page: 'tenders', label: 'Tenders', short: 'Tenders', icon: Layers },
+  { page: 'opportunities', label: 'Find tenders', short: 'Find', icon: Radar },
   { page: 'vault', label: 'Document vault', short: 'Vault', icon: FolderLock },
   { page: 'company', label: 'Company profile', short: 'Company', icon: Building2 },
 ];
@@ -30,11 +32,12 @@ let toastTimer = 0;
 function parseHash(hash: string): Route {
   const [, a, b] = hash.replace(/^#/, '').split('/');
   if (a === 'tenders' && b && /^[0-9a-f-]{36}$/i.test(b)) return { page: 'tender', id: b };
+  if (a === 'opportunities') return { page: 'opportunities', id: b && /^[0-9a-f-]{36}$/i.test(b) ? b : undefined };
   if (a === 'vault') return { page: 'vault' };
   if (a === 'company') return { page: 'company' };
   return { page: 'tenders' };
 }
-const toHash = (r: Route) => (r.page === 'tender' ? `#/tenders/${r.id}` : `#/${r.page}`);
+const toHash = (r: Route) => (r.page === 'tender' ? `#/tenders/${r.id}` : r.page === 'opportunities' && r.id ? `#/opportunities/${r.id}` : `#/${r.page}`);
 
 // #/privacy and #/terms open without signing in.
 const legalPage = (h: string): 'privacy' | 'terms' | null => (h === '#/privacy' ? 'privacy' : h === '#/terms' ? 'terms' : null);
@@ -190,6 +193,12 @@ function Shell({ user, company }: { user: AppUser; company: Company }) {
             <Tenders company={company} onOpen={(id) => go({ page: 'tender', id })} onOpenVault={() => go({ page: 'vault' })} />
           ) : route.page === 'tender' ? (
             <TenderDetail id={route.id} key={route.id} company={company} user={user} onBack={() => go({ page: 'tenders' })} onOpenVault={() => go({ page: 'vault' })} />
+          ) : route.page === 'opportunities' ? (
+            isGuest ? (
+              <GuestPage title="Find tenders" gate="Sign up to get new tender alerts" body="Choose keywords like software or website. Every morning we email you new government tenders from the eTender Portal that match, and one click adds a tender here with its documents and checklist." />
+            ) : (
+              <Opportunities key={route.id ?? 'all'} focusId={route.id} onOpenTender={(id) => go({ page: 'tender', id })} onOpenCompany={() => go({ page: 'company' })} />
+            )
           ) : route.page === 'vault' ? (
             isGuest ? (
               <GuestPage title="Document vault" gate="Sign up to use the document vault" body="Keep your tax PIN, CSD report, B-BBEE certificate and other compliance documents in one place. Every checklist shows what you already have, and you get an email before anything expires." />

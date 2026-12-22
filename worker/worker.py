@@ -4,6 +4,9 @@
    extracts text page by page (OCR for scanned pages) and writes it back.
 2. When all of a tender's files are read, claims the tender and runs AI extraction
    (ai_job.py). Needs LLM_PROVIDER and that provider's key; without them step 2 is skipped.
+3. Every few hours, reads new government tenders from the eTender Portal into public_tenders
+   (feed.py) for the morning alert emails, and fetches the documents of tenders people add
+   from those alerts (import_job.py). ETENDERS_FEED=off turns the feed off.
 
   python worker.py          # run forever, polling every few seconds
   python worker.py --once   # process everything waiting, then exit
@@ -25,6 +28,8 @@ from dotenv import load_dotenv
 from supabase import Client, create_client
 
 from ai_job import process_ai
+from feed import sync_feed
+from import_job import process_import
 from convert import is_word, soffice, word_to_pdf
 from extract import extract_pdf, tesseract_available
 from qa_job import process_question
@@ -79,6 +84,41 @@ def claim_question(sb: Client) -> dict | None:
             return None
         raise
     return rows[0] if rows else None
+
+
+_alerts_ready = True
+FEED_HOURS = float(os.getenv("ETENDERS_FEED_HOURS", "3"))
+FEED_ON = (os.getenv("ETENDERS_FEED") or "on").strip().lower() not in ("off", "0", "false", "no")
+
+
+def _missing_0010(e: Exception) -> bool:
+    global _alerts_ready
+    if any(x in str(e) for x in ("claim_tender_import", "public_tenders", "PGRST202", "PGRST205", "42P01")):
+        _alerts_ready = False
+        log.warning("Tender alerts are off until migration 0010_tender_alerts.sql is run in Supabase.")
+        return True
+    return False
+
+
+def claim_import(sb: Client) -> dict | None:
+    if not _alerts_ready:
+        return None
+    try:
+        rows = sb.rpc("claim_tender_import").execute().data or []
+    except Exception as e:  # noqa: BLE001
+        if _missing_0010(e):
+            return None
+        raise
+    return rows[0] if rows else None
+
+
+def run_feed(sb: Client, days: int) -> None:
+    try:
+        n = sync_feed(sb, days)
+        log.info("Tender feed: %s tenders from eTenders (last %s day(s))", n, days)
+    except Exception as e:  # noqa: BLE001 — the feed must never stop the worker
+        if not _missing_0010(e):
+            log.warning("Tender feed failed; trying again later: %s", e)
 
 
 def ai_enabled() -> bool:
@@ -141,23 +181,38 @@ def main() -> None:
 
     sb = connect()
     use_ai = ai_enabled()
+    log.info("Tender feed %s.", f"on (eTenders, every {FEED_HOURS:g} h)" if FEED_ON else "off (ETENDERS_FEED=off)")
     log.info("Worker started. OCR %s. Word files %s. AI extraction %s.",
              "available" if tesseract_available() else "NOT installed: scanned pages will be skipped",
              "supported" if soffice() else "not supported (LibreOffice not installed)",
              f"on ({os.getenv('LLM_PROVIDER')})" if use_ai else "OFF: set LLM_PROVIDER and its API key in worker/.env")
+    next_feed = 0.0          # first run straight away, catching up on the last week
+    feed_days = 7
     while not _stop:
+        if FEED_ON and _alerts_ready and time.monotonic() >= next_feed and not args.once:
+            run_feed(sb, feed_days)
+            feed_days = 2
+            next_feed = time.monotonic() + FEED_HOURS * 3600
         try:
             # Reading files comes first (everything else needs the text), then questions (someone is
             # waiting for a short answer), then full AI extraction runs.
             job = claim(sb)
-            q_job = None if job or not use_ai else claim_question(sb)
-            ai_job = None if job or q_job or not use_ai else claim_ai(sb)
+            imp_job = None if job else claim_import(sb)
+            q_job = None if job or imp_job or not use_ai else claim_question(sb)
+            ai_job = None if job or imp_job or q_job or not use_ai else claim_ai(sb)
         except Exception:  # noqa: BLE001 — network blips shouldn't kill the worker
             log.exception("Could not reach Supabase; retrying in %ss", POLL_SECONDS * 3)
             time.sleep(POLL_SECONDS * 3)
             continue
         if job:
             process(sb, job)
+            continue
+        if imp_job:
+            try:
+                process_import(sb, imp_job)
+            except Exception as e:  # noqa: BLE001 — recorded on the row; the worker carries on
+                log.exception("Import failed for tender %s", imp_job["tender_id"])
+                sb.table("tender_imports").update({"status": "failed", "error": f"Import failed: {e}"[:500]}).eq("id", imp_job["id"]).execute()
             continue
         if q_job:
             process_question(sb, q_job)

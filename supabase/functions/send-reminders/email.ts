@@ -224,3 +224,75 @@ export function buildAlertEmail(alerts: Alert[], appUrl: string): Email {
 </div></body></html>`;
   return { subject: first.subject, html, text };
 }
+
+// ---------------------------------------------------------------- new tender alerts (morning digest)
+
+export interface FeedTender {
+  id: string;
+  ocid: string;
+  reference_no: string | null;
+  description: string | null;
+  buyer: string | null;
+  category: string | null;
+  method: string | null;
+  closing_at: string | null;
+  document_count: number;
+}
+
+export interface AlertDigest {
+  company_id: string;
+  company_name: string;
+  keywords: string[];
+  recipients: { email: string; name: string }[];
+  total: number;
+  tenders: FeedTender[];
+}
+
+export const CATEGORY_NAMES: Record<string, string> = {
+  goods: 'Goods', services: 'Services', works: 'Works', consultingServices: 'Consulting services',
+};
+
+const shortText = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
+const tenderTitle = (t: FeedTender) => shortText(t.description || t.reference_no || 'New tender', 140);
+
+export function buildTenderAlertEmail(d: AlertDigest, appUrl: string, now = new Date()): Email | null {
+  if (!d.tenders.length) return null;
+  const base = appUrl.replace(/\/+$/, '');
+  const n = d.total;
+  const subject = n === 1
+    ? `New tender: ${shortText(tenderTitle(d.tenders[0]), 70)}`
+    : `${n} new tenders match your keywords`;
+  const kw = d.keywords.slice(0, 6).join(', ') + (d.keywords.length > 6 ? '…' : '');
+  const intro = `New government tenders for ${d.company_name} on the eTender Portal that match your keywords (${kw}):`;
+  const more = n > d.tenders.length ? n - d.tenders.length : 0;
+  const footer = 'Source: National Treasury eTender Portal (https://data.etenders.gov.za). Always check the tender on eTenders for the latest details and any changes. Change your keywords, or turn these emails off, under Company profile in Tender Intelligence.';
+
+  const lines = d.tenders.map((t) => {
+    const meta = [t.reference_no, t.buyer, t.category ? CATEGORY_NAMES[t.category] ?? t.category : null, t.method].filter(Boolean).join(' · ');
+    const closes = t.closing_at ? `Closes ${fmtDateTime(t.closing_at)} (${whenWord(t.closing_at, now)})` : 'Closing date not given';
+    const docs = t.document_count ? `${t.document_count} document${t.document_count === 1 ? '' : 's'} on eTenders` : 'No documents listed yet';
+    return { title: tenderTitle(t), meta, closes, docs, url: `${base}/#/opportunities/${t.id}` };
+  });
+
+  const text = [
+    intro, '',
+    ...lines.flatMap((l) => [`- ${l.title}`, `  ${l.meta}`, `  ${l.closes}. ${l.docs}.`, `  Add to Tender Intelligence: ${l.url}`, '']),
+    ...(more ? [`+${more} more: ${base}/#/opportunities`, ''] : []),
+    '--', footer,
+  ].join('\n');
+
+  const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f3f4f2">
+<div style="max-width:560px;margin:0 auto;padding:24px 16px;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#18201d;font-size:15px;line-height:1.5">
+<p style="margin:0 0 4px;font-size:13px;color:#5d6b66">Tender Intelligence · new tenders</p>
+<p style="margin:0 0 16px">${escapeHtml(intro)}</p>
+${lines.map((l) => `<div style="background:#ffffff;border:1px solid #dfe3e1;border-radius:8px;padding:14px 16px;margin:0 0 12px">
+<p style="margin:0 0 6px;font-weight:600">${escapeHtml(l.title)}</p>
+<p style="margin:0 0 4px;font-size:13.5px;color:#3d4844">${escapeHtml(l.meta)}</p>
+<p style="margin:0 0 4px;font-size:13.5px;color:#3d4844">${escapeHtml(l.closes)}. ${escapeHtml(l.docs)}.</p>
+<p style="margin:12px 0 0"><a href="${escapeHtml(l.url)}" style="display:inline-block;background:#2a52cf;color:#ffffff;text-decoration:none;font-weight:600;padding:9px 14px;border-radius:7px">Add to Tender Intelligence</a></p>
+</div>`).join('\n')}
+${more ? `<p style="margin:4px 0 0"><a href="${escapeHtml(base)}/#/opportunities" style="color:#1f43b0;font-weight:600">+${more} more matching tenders</a></p>` : ''}
+<p style="margin:20px 0 0;font-size:12px;color:#5d6b66">${escapeHtml(footer).replace('https://data.etenders.gov.za', '<a href="https://data.etenders.gov.za" style="color:#5d6b66">data.etenders.gov.za</a>')}</p>
+</div></body></html>`;
+  return { subject, html, text };
+}

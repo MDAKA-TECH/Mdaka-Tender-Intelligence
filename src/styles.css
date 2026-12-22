@@ -168,7 +168,7 @@ a { color: var(--cobalt-ink); text-underline-offset: 3px; }
   .rail-legal { display: none; }
   .me { display: none; }
   .nav { order: 3; flex-basis: 100%; flex-direction: row; overflow-x: auto; gap: 2px; margin: 0 -16px; padding: 0 16px; }
-  .nav button { width: auto; white-space: nowrap; border-radius: 8px 8px 0 0; padding: 9px 13px 10px; }
+  .nav button { width: auto; white-space: nowrap; border-radius: 8px 8px 0 0; padding: 9px 10px 10px; gap: 7px; }
   .nav .long { display: none; }
   .nav .short { display: inline; }
 }
@@ -677,3 +677,37 @@ details > summary { cursor: pointer; }
 .gs-foot { text-align: center; padding: 18px 16px 24px; }
 .gs-foot a { color: inherit; }
 @media (max-width: 760px) { .gs-features { grid-template-columns: 1fr; } .gs-main { padding-top: 16px; } }
+
+/* ---------------------------------------------------------------- find tenders + alerts */
+#alerts-head { display: flex; align-items: center; gap: 8px; }
+#alerts-head .ico { color: var(--cobalt); }
+.alerts-body { display: flex; flex-direction: column; gap: 16px; }
+.chips-input { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--sheet); }
+.chips-input:focus-within { border-color: var(--cobalt); box-shadow: 0 0 0 3px var(--cobalt-soft); }
+.chips-input .input { flex: 1 1 160px; border: 0; box-shadow: none; min-height: 32px; padding: 4px 6px; background: transparent; }
+.chips-input .input:focus { box-shadow: none; }
+.chip-tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--cobalt-soft); color: var(--cobalt-ink); font-size: 13.5px; font-weight: 600; }
+.chip-tag.muted-tag { background: var(--slate-soft); color: var(--slate-ink); }
+.chip-tag button { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.chip-tag button:hover { background: rgb(0 0 0 / 0.08); }
+.chip-tag .ico { width: 13px; height: 13px; }
+.suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.suggest .btn.ghost.chip { gap: 4px; }
+.suggest .ico { width: 13px; height: 13px; }
+.cat-row { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.cat-row legend { padding: 0; margin-bottom: 6px; font-weight: 600; color: var(--ink-2); }
+.alerts-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--line); }
+.alerts-foot p { flex: 1 1 320px; }
+.ink { color: var(--ink); }
+.feed-list { list-style: none; margin: 0; padding: 0; }
+.feed-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 18px; align-items: start; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.feed-item:last-child { border-bottom: 0; }
+.feed-item.focus { background: color-mix(in srgb, var(--cobalt-soft) 55%, var(--sheet)); outline: 2px solid var(--cobalt); outline-offset: -2px; }
+.feed-item .what { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.feed-title { font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.feed-item .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; color: var(--muted); }
+.feed-docs ul { margin: 6px 0 0; padding-left: 20px; font-size: 13.5px; }
+.feed-docs a { display: inline-flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.feed-docs a .ico { width: 13px; height: 13px; }
+@media (max-width: 640px) { .feed-item { grid-template-columns: 1fr; } .feed-item .actions .btn { width: 100%; justify-content: center; } }
+@media (max-width: 420px) { .nav button .ico { display: none; } .nav button { padding: 9px 12px 10px; } }

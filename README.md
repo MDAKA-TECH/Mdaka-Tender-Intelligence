@@ -75,7 +75,7 @@ Same setup as Student360.
 
 1. Create a new Supabase project (separate from Student360).
 2. Supabase → SQL Editor → run each file in `supabase/migrations/` in order
-   (`0001_foundations.sql`, `0002_ingestion.sql`, `0003_ai_extraction.sql`, `0004_reminders.sql`, `0005_ai_errors.sql`, `0006_storage_cleanup.sql`, `0007_word_questions_storage.sql`, `0008_reminder_recipients.sql`, then `0009_guests.sql`).
+   (`0001_foundations.sql`, `0002_ingestion.sql`, `0003_ai_extraction.sql`, `0004_reminders.sql`, `0005_ai_errors.sql`, `0006_storage_cleanup.sql`, `0007_word_questions_storage.sql`, `0008_reminder_recipients.sql`, `0009_guests.sql`, then `0010_tender_alerts.sql`).
 3. Supabase → Authentication → URL Configuration: set Site URL to `http://localhost:5173`
    (add your Vercel URL later). Email confirmation is on by default; keep it on.
 4. Copy `.env.example` to `.env.local` and fill in the project URL and anon key
@@ -95,6 +95,7 @@ Same setup as Student360.
 - [x] Reminder emails go to up to 3 addresses per company (Company profile), each editable
 - [x] Google sign-in
 - [x] Try without an account: upload a tender first, sign up only to keep it (HOSTING.md 3C)
+- [x] New tender alerts: keywords → morning email of matching eTender Portal tenders → one click adds the tender with its documents (HOSTING.md 3D)
 
 ## Extraction worker
 

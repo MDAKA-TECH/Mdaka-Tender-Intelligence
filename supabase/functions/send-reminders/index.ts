@@ -3,7 +3,7 @@
 // Two ways in:
 //  * Hourly cron (pg_cron + pg_net, see supabase/cron_send_reminders.sql) with header
 //    `x-cron-secret: <CRON_SECRET>`: claims due reminders, sends one email per company with
-//    Resend, records the outcome.
+//    Resend, records the outcome. Also sends the morning new-tender alerts (after 07:00 SAST).
 //  * "Send test email" in the app (signed-in user's JWT): emails a preview of the reminders
 //    scheduled for their company to each of its reminder addresses (up to 3).
 //
@@ -14,7 +14,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { timingSafeEqual } from 'node:crypto';
 import { buildEmail, type Group, type Item } from './email.ts';
-import { cleanStorage, resendSender, runCron, sendAlerts, storageRemover, supabaseDb, type Sender } from './cron.ts';
+import { cleanStorage, resendSender, runCron, sendAlerts, sendTenderAlerts, storageRemover, supabaseDb, type Sender } from './cron.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -100,6 +100,13 @@ Deno.serve(async (req) => {
       } catch (e) {
         console.error('storage cleanup failed', e);
         summary.storage = { error: e instanceof Error ? e.message : String(e) };
+      }
+      try {
+        summary.tenderAlerts = await sendTenderAlerts(db, send, appUrl);
+      } catch (e) {
+        // Before migration 0010 the function doesn't exist yet: skip quietly, everything else still runs.
+        const msg = e instanceof Error ? e.message : String(e);
+        summary.tenderAlerts = /claim_tender_alerts/.test(msg) && /not find|does not exist|PGRST202/i.test(msg) ? { skipped: 'migration 0010 not run' } : { error: msg };
       }
       try {
         summary.admin = await sendAlerts(db, send, Deno.env.get('ADMIN_EMAIL'), appUrl);
