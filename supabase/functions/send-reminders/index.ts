@@ -14,7 +14,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { timingSafeEqual } from 'node:crypto';
 import { buildEmail, type Group, type Item } from './email.ts';
-import { cleanStorage, resendSender, runCron, sendAlerts, sendTenderAlerts, storageRemover, supabaseDb, type Sender } from './cron.ts';
+import { cleanStorage, resendSender, runCron, sendAlerts, sendPlanNotices, sendTenderAlerts, storageRemover, supabaseDb, type Sender } from './cron.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -107,6 +107,12 @@ Deno.serve(async (req) => {
         // Before migration 0010 the function doesn't exist yet: skip quietly, everything else still runs.
         const msg = e instanceof Error ? e.message : String(e);
         summary.tenderAlerts = /claim_tender_alerts/.test(msg) && /not find|does not exist|PGRST202/i.test(msg) ? { skipped: 'migration 0010 not run' } : { error: msg };
+      }
+      try {
+        summary.plans = await sendPlanNotices(db, send, appUrl);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        summary.plans = /claim_plan_notices/.test(msg) && /not find|does not exist|PGRST202/i.test(msg) ? { skipped: 'migration 0011 not run' } : { error: msg };
       }
       try {
         summary.admin = await sendAlerts(db, send, Deno.env.get('ADMIN_EMAIL'), appUrl);

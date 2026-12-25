@@ -171,3 +171,23 @@ Deno.test('tender alerts: one email per company, marked done; failures retried n
   assertEquals(finished, [['c1', 'p0', 'p1'], ['c2']]);          // c3 failed: not marked, retried
   assertEquals(s.errors, ['Fails Co: Resend 500']);
 });
+
+// ---------------------------------------------------------------- plan end reminders
+import { buildPlanNoticeEmail } from './email.ts';
+import { sendPlanNotices, type PlanNoticeDb } from './cron.ts';
+
+Deno.test('plan notice emails', async () => {
+  const n = { company_id: 'c1', company_name: 'Mdaka Tech', plan_until: '2026-11-02T09:00:00Z', stage: '7d' as const, recipients: [{ email: 'a@x.test', name: '' }] };
+  const e = buildPlanNoticeEmail(n, 'https://app.test/', NOW);
+  assertEquals(e.subject, 'Your Tender Intelligence Pro plan ends in 7 days');
+  assertStringIncludes(e.text, 'Renew: https://app.test/#/billing');
+  assertStringIncludes(e.text, "don't renew by themselves");
+  assertEquals(buildPlanNoticeEmail({ ...n, stage: 'ended' }, 'https://app.test', NOW).subject, 'Your Tender Intelligence Pro plan has ended');
+  const done: string[] = [];
+  const db: PlanNoticeDb = { planNotices: async () => [n, { ...n, company_id: 'c2', recipients: [] }], finishPlanNotice: async (c, _u, st) => { done.push(c + st); } };
+  const sent: string[] = [];
+  const s = await sendPlanNotices(db, async (_to, _e, key) => { sent.push(key); }, 'https://app.test', NOW);
+  assertEquals(s.emails, 1);
+  assertEquals(sent, ['plan-c1-2026-11-02T09:00:00Z-7d']);
+  assertEquals(done, ['c17d', 'c27d']);
+});

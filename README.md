@@ -97,6 +97,13 @@ Same setup as Student360.
 - [x] Try without an account: upload a tender first, sign up only to keep it (HOSTING.md 3C)
 - [x] New tender alerts: keywords → morning email of matching eTender Portal tenders → one click adds the tender with its documents (HOSTING.md 3D)
 
+## Plans and billing
+
+Free and Pro plans with monthly allowances, enforced in Postgres (`0011_billing.sql`: `my_plan()`, usage events,
+limit triggers, `claim_tender_ai` checks the AI allowance). Payments are prepaid through Yoco Checkout: the `billing`
+Edge Function creates the checkout and receives Yoco's signed webhook (`payment.succeeded` → `apply_payment`, idempotent,
+amount-checked). Plan-end emails go out from `send-reminders`. Setup: HOSTING.md section 3E.
+
 ## Extraction worker
 
 The worker turns uploaded PDFs into page-by-page text. It uses the Supabase **service_role** key,

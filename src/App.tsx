@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Building2, FolderLock, Layers, LogOut, Radar, type LucideIcon } from 'lucide-react';
 import { useAuth } from './lib/auth';
-import { supabaseConfigured } from './lib/supabase';
+import { supabase, supabaseConfigured } from './lib/supabase';
+import { PlanCtx, type PlanInfo } from './lib/plan';
 import type { AppUser, Company } from './lib/types';
 import { BootMark, ToastCtx } from './components/ui';
 import Login from './pages/Login';
@@ -11,12 +12,13 @@ import CompanyPage from './pages/Company';
 import Tenders from './pages/Tenders';
 import TenderDetail from './pages/TenderDetail';
 import Opportunities from './pages/Opportunities';
+import Billing from './pages/Billing';
 import Legal from './pages/Legal';
 import GuestStart from './pages/GuestStart';
 import FinishSignup from './pages/FinishSignup';
 import { GuestBanner, GuestGate, SignUpCtx, SignUpModal } from './components/guest';
 
-type Route = { page: 'tenders' } | { page: 'tender'; id: string } | { page: 'opportunities'; id?: string } | { page: 'vault' } | { page: 'company' };
+type Route = { page: 'tenders' } | { page: 'tender'; id: string } | { page: 'opportunities'; id?: string } | { page: 'vault' } | { page: 'company' } | { page: 'billing'; status?: string };
 type Page = Route['page'];
 
 const NAV: { page: Page; label: string; short: string; icon: LucideIcon }[] = [
@@ -30,7 +32,9 @@ let toastTimer = 0;
 
 // Hash routes, so links in reminder emails open the right page: #/tenders/<id>, #/vault, #/company.
 function parseHash(hash: string): Route {
-  const [, a, b] = hash.replace(/^#/, '').split('/');
+  const [path, query] = hash.replace(/^#/, '').split('?');
+  const [, a, b] = path.split('/');
+  if (a === 'billing') return { page: 'billing', status: new URLSearchParams(query ?? '').get('status') ?? undefined };
   if (a === 'tenders' && b && /^[0-9a-f-]{36}$/i.test(b)) return { page: 'tender', id: b };
   if (a === 'opportunities') return { page: 'opportunities', id: b && /^[0-9a-f-]{36}$/i.test(b) ? b : undefined };
   if (a === 'vault') return { page: 'vault' };
@@ -108,6 +112,15 @@ function Centered({ children }: { children: ReactNode }) {
 
 function Shell({ user, company }: { user: AppUser; company: Company }) {
   const { signOut, isGuest } = useAuth();
+  const [plan, setPlan] = useState<PlanInfo | null>(null);
+  const refreshPlan = useCallback(async () => {
+    const { data, error } = await supabase.rpc('my_plan');
+    if (error) return null;   // before migration 0011: no plans, nothing shown
+    setPlan(data as PlanInfo);
+    return data as PlanInfo;
+  }, []);
+  useEffect(() => { refreshPlan(); }, [refreshPlan]);
+  const planValue = useMemo(() => ({ plan, refresh: refreshPlan }), [plan, refreshPlan]);
   const [signUp, setSignUp] = useState<{ reason?: string } | null>(null);
   const openSignUp = useMemo(() => (reason?: string) => setSignUp({ reason }), []);
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
@@ -123,7 +136,9 @@ function Shell({ user, company }: { user: AppUser; company: Company }) {
     if (window.location.hash !== toHash(r)) window.location.hash = toHash(r);
     else setRoute(r);
   };
-  const active: Page = route.page === 'tender' ? 'tenders' : route.page;
+  const active: Page = route.page === 'tender' ? 'tenders' : route.page === 'billing' ? 'company' : route.page;
+  // Usage changes as people work: refresh it when they move between pages.
+  useEffect(() => { refreshPlan(); }, [route.page, refreshPlan]);
   // The tender page sets its own title (its reference number).
   const navTitle = NAV.find((n) => n.page === route.page)?.label;
   useEffect(() => {
@@ -143,6 +158,7 @@ function Shell({ user, company }: { user: AppUser; company: Company }) {
   return (
     <ToastCtx.Provider value={toast}>
     <SignUpCtx.Provider value={openSignUp}>
+    <PlanCtx.Provider value={planValue}>
       <div className="app">
         <aside className="rail">
           <div className="brand">
@@ -178,6 +194,13 @@ function Shell({ user, company }: { user: AppUser; company: Company }) {
                   <b>{user.name}</b>
                   <span>{company.name}</span>
                 </div>
+                {plan && (
+                  <a className={`plan-badge ${plan.plan}`} href="#/billing">
+                    {plan.plan === 'pro'
+                      ? <>Pro{plan.plan_until && <span> · until {new Date(plan.plan_until).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}</span>}</>
+                      : <>Free plan · {Math.max(0, plan.limits.ai_tenders - plan.used.ai_tenders)} of {plan.limits.ai_tenders} AI checks left<span className="up">Upgrade</span></>}
+                  </a>
+                )}
                 <button className="btn rail-btn" onClick={signOut}>
                   <LogOut className="ico" aria-hidden="true" />
                   Sign out
@@ -193,6 +216,12 @@ function Shell({ user, company }: { user: AppUser; company: Company }) {
             <Tenders company={company} onOpen={(id) => go({ page: 'tender', id })} onOpenVault={() => go({ page: 'vault' })} />
           ) : route.page === 'tender' ? (
             <TenderDetail id={route.id} key={route.id} company={company} user={user} onBack={() => go({ page: 'tenders' })} onOpenVault={() => go({ page: 'vault' })} />
+          ) : route.page === 'billing' ? (
+            isGuest ? (
+              <GuestPage title="Plan & billing" gate="Sign up free first" body="Every account starts on the Free plan: 2 tenders checked by the AI and 10 questions a month. Upgrade to Pro any time for more." />
+            ) : (
+              <Billing key={route.status ?? 'plain'} status={route.status} />
+            )
           ) : route.page === 'opportunities' ? (
             isGuest ? (
               <GuestPage title="Find tenders" gate="Sign up to get new tender alerts" body="Choose keywords like software or website. Every morning we email you new government tenders from the eTender Portal that match, and one click adds a tender here with its documents and checklist." />
@@ -218,6 +247,7 @@ function Shell({ user, company }: { user: AppUser; company: Company }) {
         </div>
       )}
       {signUp && isGuest && <SignUpModal reason={signUp.reason} onClose={() => setSignUp(null)} />}
+    </PlanCtx.Provider>
     </SignUpCtx.Provider>
     </ToastCtx.Provider>
   );

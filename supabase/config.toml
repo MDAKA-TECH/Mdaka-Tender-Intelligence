@@ -4,3 +4,7 @@ project_id = "tender-intel"
 [functions.send-reminders]
 # The function checks the cron secret or the signed-in user's token itself.
 verify_jwt = false
+
+[functions.billing]
+# Called by Yoco (checks the webhook signature) and by signed-in users (checks their token itself).
+verify_jwt = false

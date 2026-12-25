@@ -328,6 +328,7 @@ const AI_FAILURE: Record<string, { tone: 'warn' | 'crit'; title: string; body: s
     body: "Your documents are read and saved, and you can add checklist items by hand with Add item. We've been notified.",
   },
   input: { tone: 'warn', title: 'There are no readable documents yet', body: 'Upload the tender documents, or retry any that failed, then click Re-run AI.' },
+  limit: { tone: 'warn', title: 'This month\'s AI checks are used up', body: 'Your documents are read and saved, and you can add checklist items by hand with Add item. Upgrade to Pro for 30 AI-checked tenders a month, then click Re-run AI.' },
   other: { tone: 'crit', title: 'Something went wrong reading this tender with AI', body: 'Click Re-run AI to try again.' },
 };
 
@@ -337,7 +338,8 @@ function AiFailure({ kind, detail }: { kind: TenderAi['ai_error_kind']; detail: 
     <div className={`callout ${m.tone}`} role="status">
       <b>{m.title}</b>
       {m.body}
-      {detail && kind !== 'input' && (
+      {kind === 'limit' && <div style={{ marginTop: 10 }}><a className="btn primary" href="#/billing">See plans</a></div>}
+      {detail && kind !== 'input' && kind !== 'limit' && (
         <details className="history" style={{ marginTop: 8 }}>
           <summary><ChevronRight className="ico" aria-hidden="true" />Technical details</summary>
           <code className="small" style={{ display: 'block', marginTop: 6, overflowWrap: 'anywhere' }}>{detail}</code>

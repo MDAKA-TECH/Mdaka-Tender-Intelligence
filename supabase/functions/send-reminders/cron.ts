@@ -1,6 +1,6 @@
 // Sending logic for send-reminders, kept apart from the HTTP handler so it can be tested.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
-import { buildAlertEmail, buildEmail, buildTenderAlertEmail, type Alert, type AlertDigest, type Email, type Group } from './email.ts';
+import { buildAlertEmail, buildEmail, buildPlanNoticeEmail, buildTenderAlertEmail, type Alert, type AlertDigest, type Email, type Group, type PlanNotice } from './email.ts';
 
 export type Sender = (to: string[], email: Email, idempotencyKey: string) => Promise<void>;
 
@@ -36,6 +36,12 @@ export interface TenderAlertDb {
   finishTenderAlerts(companyId: string, tenderIds: string[]): Promise<void>;
 }
 
+// Plan end reminders (migration 0011).
+export interface PlanNoticeDb {
+  planNotices(): Promise<PlanNotice[]>;
+  finishPlanNotice(companyId: string, planUntil: string, stage: string): Promise<void>;
+}
+
 export interface CleanupItem {
   id: number;
   bucket: 'tenders' | 'vault';
@@ -45,8 +51,17 @@ export interface CleanupItem {
 // Removes files from a storage bucket. Files that are already gone are not an error.
 export type Remover = (bucket: string, paths: string[]) => Promise<void>;
 
-export function supabaseDb(sb: SupabaseClient): Db & TenderAlertDb {
+export function supabaseDb(sb: SupabaseClient): Db & TenderAlertDb & PlanNoticeDb {
   return {
+    async planNotices() {
+      const { data, error } = await sb.rpc('claim_plan_notices');
+      if (error) throw new Error(`claim_plan_notices: ${error.message}`);
+      return (data ?? []) as PlanNotice[];
+    },
+    async finishPlanNotice(companyId, planUntil, stage) {
+      const { error } = await sb.rpc('finish_plan_notice', { p_company: companyId, p_plan_until: planUntil, p_stage: stage });
+      if (error) throw new Error(`finish_plan_notice: ${error.message}`);
+    },
     async tenderAlerts() {
       const { data, error } = await sb.rpc('claim_tender_alerts', { p_max: 25 });
       if (error) throw new Error(`claim_tender_alerts: ${error.message}`);
@@ -188,6 +203,25 @@ export async function sendTenderAlerts(db: TenderAlertDb, send: Sender, appUrl: 
       await db.finishTenderAlerts(d.company_id, ids); // nothing new today also counts as today's check
     } catch (e) {
       summary.errors.push(`${d.company_name}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return summary;
+}
+
+// "Pro ends in 7 days / tomorrow / has ended" emails. Each is sent once per end date; a failed send is
+// retried next hour.
+export async function sendPlanNotices(db: PlanNoticeDb, send: Sender, appUrl: string, now = new Date()) {
+  const summary = { emails: 0, errors: [] as string[] };
+  for (const n of await db.planNotices()) {
+    try {
+      const to = (n.recipients ?? []).map((r) => r.email).filter(Boolean);
+      if (to.length) {
+        await send(to, buildPlanNoticeEmail(n, appUrl, now), `plan-${n.company_id}-${n.plan_until}-${n.stage}`);
+        summary.emails++;
+      }
+      await db.finishPlanNotice(n.company_id, n.plan_until, n.stage);
+    } catch (e) {
+      summary.errors.push(`${n.company_name}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
   return summary;

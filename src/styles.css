@@ -711,3 +711,33 @@ details > summary { cursor: pointer; }
 .feed-docs a .ico { width: 13px; height: 13px; }
 @media (max-width: 640px) { .feed-item { grid-template-columns: 1fr; } .feed-item .actions .btn { width: 100%; justify-content: center; } }
 @media (max-width: 420px) { .nav button .ico { display: none; } .nav button { padding: 9px 12px 10px; } }
+
+/* ---------------------------------------------------------------- plan & billing */
+.plan-badge { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--spine-ink); text-decoration: none; padding: 7px 10px; border: 1px solid var(--spine-line); border-radius: 8px; }
+.plan-badge:hover { background: var(--spine-hi); color: #fff; }
+.plan-badge.pro { color: #fff; font-weight: 600; }
+.plan-badge.pro span { font-weight: 400; color: var(--spine-ink); }
+.plan-badge .up { color: var(--review); font-weight: 600; }
+.usage { display: grid; gap: 14px; }
+.usage-row { display: grid; gap: 6px; }
+.usage-top { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.usage .meter { height: 8px; max-width: none; }
+.usage .meter > i { background: var(--tone); }
+.plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; padding: 16px 20px 20px; }
+.plan-card { display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); }
+.plan-card.pro { border-color: var(--cobalt); box-shadow: 0 0 0 1px var(--cobalt) inset; }
+.plan-card.current:not(.pro) { background: var(--sunken); }
+.plan-name { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 16px; }
+.plan-name .ico { width: 16px; height: 16px; color: var(--cobalt-ink); }
+.plan-price b { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+.plan-price span { color: var(--muted); margin-left: 4px; }
+.plan-card ul { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 8px; font-size: 13.5px; }
+.plan-card li { display: flex; gap: 8px; align-items: flex-start; }
+.plan-card li .ico { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--ready-ink); }
+.plan-card > .stab { align-self: flex-start; margin-top: auto; }
+.plan-buy { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.pay-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pay-table th, .pay-table td { text-align: left; padding: 10px 20px; border-top: 1px solid var(--line); }
+.pay-table th { font-size: 12px; font-weight: 600; color: var(--muted); }
+@media (max-width: 720px) { .pay-table th, .pay-table td { padding: 10px 12px; } }
+a.btn { text-decoration: none; }

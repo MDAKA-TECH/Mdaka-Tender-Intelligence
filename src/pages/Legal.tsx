@@ -67,6 +67,7 @@ function Privacy() {
         <li><b>Vercel:</b> hosts the website you are using.</li>
         <li><b>Google (Gemini API):</b> receives the extracted text of a tender to produce the AI results and answer your questions. Vault documents are not sent.</li>
         <li><b>Resend:</b> sends reminder emails.</li>
+        <li><b>Yoco:</b> processes card payments for the Pro plan. You enter your card details on Yoco&rsquo;s page; we only receive whether the payment succeeded and its amount.</li>
       </ul>
       <p>
         Documents are read on a server we run in South Africa. Some providers above store or process data outside South Africa. Where they do, we
@@ -128,6 +129,20 @@ function Terms() {
       <p>
         Don&rsquo;t misuse the service: no attempts to reach other companies&rsquo; data, overload it or reverse-engineer it. Limits apply, for
         example on how many questions can be asked per hour, so the service stays fast for everyone.
+      </p>
+
+      <h2>Plans and payment</h2>
+      <p>
+        The Free plan includes 2 tenders checked by the AI and 10 questions a month, and reminders to 1 email address. The Pro plan costs
+        R299 for a month or R2,990 for a year, paid up front by card through Yoco, and includes up to 30 AI-checked tenders and 200 questions
+        a month and reminders to 3 addresses. Monthly allowances start again on the 1st of each month (South African time) and unused
+        allowance doesn&rsquo;t carry over.
+      </p>
+      <p>
+        Pro does not renew automatically. We email you 7 days and 1 day before it ends; if you don&rsquo;t pay again, your company moves back
+        to the Free plan and nothing is deleted. If a payment was taken by mistake or the service didn&rsquo;t work as described, email us
+        and we will sort it out as the Consumer Protection Act requires. We will give at least 30 days&rsquo; notice of a price change, and
+        it won&rsquo;t affect time you have already paid for.
       </p>
 
       <h2>Availability and changes</h2>

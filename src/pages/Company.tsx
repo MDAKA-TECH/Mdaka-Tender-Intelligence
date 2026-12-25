@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth';
 import { friendlyError, supabase } from '../lib/supabase';
 import type { AppUser, Company } from '../lib/types';
 import { useToast } from '../components/ui';
+import { usePlan } from '../lib/plan';
 
 export default function CompanyPage({ company, user }: { company: Company; user: AppUser }) {
   const { reload } = useAuth();
@@ -76,7 +77,6 @@ export default function CompanyPage({ company, user }: { company: Company; user:
   );
 }
 
-const MAX_RECIPIENTS = 3;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 interface Recipient { id: string; email: string; name: string | null }
@@ -84,6 +84,9 @@ interface Recipient { id: string; email: string; name: string | null }
 // Who gets the reminder emails: up to 3 addresses per company, each editable to fix a typo.
 function Notifications({ user }: { user: AppUser; onChanged: () => Promise<void> }) {
   const toast = useToast();
+  const { plan, refresh } = usePlan();
+  // Free: 1 address, Pro: 3 (before migration 0011 there are no plans: allow 3).
+  const MAX_RECIPIENTS = plan?.limits.recipients ?? 3;
   const [rows, setRows] = useState<Recipient[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
@@ -111,6 +114,7 @@ function Notifications({ user }: { user: AppUser; onChanged: () => Promise<void>
     setResult(null);
     toast(r.id ? 'Email address updated.' : 'Email address added.');
     load();
+    refresh();
     return null;
   };
 
@@ -183,6 +187,9 @@ function Notifications({ user }: { user: AppUser; onChanged: () => Promise<void>
         )}
         {rows && count === 0 && editing !== 'new' && (
           <div className="callout warn"><b>Reminders are off</b>No addresses on the list, so no reminder emails are sent. Add one to turn them on.</div>
+        )}
+        {rows && plan?.plan === 'free' && count >= MAX_RECIPIENTS && (
+          <p className="small muted" style={{ margin: 0 }}>The Free plan emails 1 address. <a href="#/billing">Upgrade to Pro</a> for up to 3.</p>
         )}
         {rows && (
           <div className="toolbar">

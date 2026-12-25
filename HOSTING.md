@@ -115,6 +115,41 @@ Notes:
   page one record at a time and skips only the broken one.
 - `ETENDERS_FEED=off` in `~/tender-worker.env` turns the feed off; `ETENDERS_FEED_HOURS` changes how often it runs.
 
+## 3E. Plans and Yoco payments (about 20 minutes)
+
+Free: 2 AI-checked tenders and 10 questions a month, 1 reminder address. Pro: R299 a month or R2,990 a year, prepaid by card
+through Yoco Checkout (no automatic renewal), 30 tenders, 200 questions, 3 addresses. Limits are enforced in the database
+(migration 0011), so the worker doesn't need updating.
+
+1. **Run the migration.** Supabase → SQL Editor → paste `supabase/migrations/0011_billing.sql` → Run.
+2. **Deploy the functions** (from the repo folder, in PowerShell):
+   ```
+   npx supabase functions deploy billing --no-verify-jwt
+   npx supabase functions deploy send-reminders --no-verify-jwt
+   ```
+   send-reminders now also sends the "Pro ends in 7 days / tomorrow / has ended" emails.
+3. **Get your Yoco keys.** Yoco Business Portal → Selling Online → Payment Gateway → API keys. Start with the **test**
+   secret key (`sk_test_...`). Never put it in the website code or in Git.
+4. **Register the webhook** (once per key; it tells us when a payment succeeds). In PowerShell, with your project ref:
+   ```
+   $key = "sk_test_..."
+   Invoke-RestMethod -Method Post -Uri https://payments.yoco.com/api/webhooks `
+     -Headers @{ Authorization = "Bearer $key" } -ContentType "application/json" `
+     -Body '{"name":"tender-intel","url":"https://<project-ref>.supabase.co/functions/v1/billing"}'
+   ```
+   Copy the `secret` it returns (starts with `whsec_`). Yoco only shows it once.
+5. **Save both as Supabase secrets:**
+   ```
+   npx supabase secrets set YOCO_SECRET_KEY=sk_test_... YOCO_WEBHOOK_SECRET=whsec_...
+   ```
+   (Optional: `APP_URL=https://mdaka-tender-intelligence.vercel.app` if it isn't set already.)
+6. **Test.** Sign in → Company profile → plan badge → Pay R299 → use a Yoco test card. You should come back to
+   "Confirming your payment…", then the badge shows Pro. Supabase → Table Editor → `payments` shows the row as `paid`.
+7. **Go live.** Repeat steps 4–5 with the live key (`sk_live_...`) and its own webhook secret.
+
+Give a company Pro by hand (a pilot, a refund): SQL Editor →
+`update public.companies set plan_until = now() + interval '1 month' where name = 'Company name';`
+
 ## 4A. Worker on Oracle Cloud, free (about 45 minutes the first time)
 
 Files: `worker/deploy/oracle-cloud-init.yaml`, `worker/deploy/setup-worker.sh`, `worker/deploy/update-worker.sh`.

@@ -296,3 +296,35 @@ ${more ? `<p style="margin:4px 0 0"><a href="${escapeHtml(base)}/#/opportunities
 </div></body></html>`;
   return { subject, html, text };
 }
+
+// ---------------------------------------------------------------- Pro ends soon / has ended
+
+export interface PlanNotice {
+  company_id: string;
+  company_name: string;
+  plan_until: string;
+  stage: '7d' | '1d' | 'ended';
+  recipients: { email: string; name: string }[];
+}
+
+export function buildPlanNoticeEmail(n: PlanNotice, appUrl: string, now = new Date()): Email {
+  const base = appUrl.replace(/\/+$/, '');
+  const link = `${base}/#/billing`;
+  const when = fmtDateTime(n.plan_until);
+  const subject = n.stage === 'ended'
+    ? 'Your Tender Intelligence Pro plan has ended'
+    : `Your Tender Intelligence Pro plan ends ${whenWord(n.plan_until, now)}`;
+  const lines = n.stage === 'ended'
+    ? [`Pro for ${n.company_name} ended on ${when}. You're on the Free plan now: 2 AI-checked tenders and 10 questions a month, and reminders to 1 email address.`,
+       'Nothing was deleted. Renew any time to get the Pro limits back.']
+    : [`Pro for ${n.company_name} runs until ${when}.`,
+       'Yoco payments don\'t renew by themselves. To keep 30 AI-checked tenders, 200 questions and reminders to 3 addresses, renew before then: the new month or year is added to the end of your current one.'];
+  const text = [...lines, '', `Renew: ${link}`].join('\n');
+  const html = `<!doctype html><html><body style="margin:0;padding:24px 16px;background:#f3f4f2;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#18201d;font-size:15px;line-height:1.5">
+<div style="max-width:560px;margin:0 auto">
+<p style="margin:0 0 4px;font-size:13px;color:#5d6b66">Tender Intelligence</p>
+${lines.map((l) => `<p style="margin:0 0 12px">${escapeHtml(l)}</p>`).join('\n')}
+<p style="margin:16px 0 0"><a href="${escapeHtml(link)}" style="display:inline-block;background:#2a52cf;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:7px">${n.stage === 'ended' ? 'Renew Pro' : 'Renew now'}</a></p>
+</div></body></html>`;
+  return { subject, html, text };
+}
