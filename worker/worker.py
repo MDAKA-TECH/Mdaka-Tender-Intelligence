@@ -31,7 +31,7 @@ from ai_job import process_ai
 from feed import sync_feed
 from import_job import process_import
 from convert import is_word, soffice, word_to_pdf
-from extract import extract_pdf, tesseract_available
+from extract import Cancelled, extract_pdf, tesseract_available
 from qa_job import process_question
 
 BUCKET = "tenders"
@@ -127,6 +127,24 @@ def ai_enabled() -> bool:
     return bool(key and os.getenv(key))
 
 
+def _removed_check(sb: Client, fid: str, every: float = 10.0):
+    """A cancelled() callback for extract_pdf: true once the file (or its tender) has been deleted.
+    Asks the database at most every `every` seconds; if the check itself fails, keep reading."""
+    last = [float("-inf")]
+
+    def cancelled() -> bool:
+        now = time.monotonic()
+        if now - last[0] < every:
+            return False
+        last[0] = now
+        try:
+            rows = sb.table("tender_files").select("id").eq("id", fid).limit(1).execute().data
+            return not rows
+        except Exception:  # noqa: BLE001
+            return False
+    return cancelled
+
+
 def process(sb: Client, job: dict) -> None:
     fid, name = job["id"], job["file_name"]
     log.info("Extracting %s (attempt %s)", name, job["attempts"])
@@ -139,7 +157,7 @@ def process(sb: Client, job: dict) -> None:
             data = word_to_pdf(data, name)
             preview_path = job["file_path"] + ".pdf"
             sb.storage.from_(BUCKET).upload(preview_path, data, {"content-type": "application/pdf", "upsert": "true"})
-        res = extract_pdf(data)
+        res = extract_pdf(data, cancelled=_removed_check(sb, fid))
         pages = res.as_json()
         total = sum(len(p["text"]) for p in pages)
         if total > MAX_TEXT_CHARS:
@@ -162,6 +180,8 @@ def process(sb: Client, job: dict) -> None:
         }).eq("id", fid).execute()
         log.info("Done %s: %s pages, OCR on %s, %.1fs", name, res.page_count, res.ocr_pages or "none",
                  time.monotonic() - started)
+    except Cancelled:
+        log.info("Stopped %s: it was deleted while being read", name)
     except Exception as e:  # noqa: BLE001 — any failure is recorded on the row
         msg = str(e) if isinstance(e, ValueError) else f"Extraction failed ({e.__class__.__name__}): {e}"
         log.exception("Failed %s", name)

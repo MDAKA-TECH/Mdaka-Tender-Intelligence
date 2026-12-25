@@ -22,6 +22,10 @@ OCR_WORKERS = 0      # 0 = one per CPU core
 _word = re.compile(r"[A-Za-z0-9]{2,}")
 
 
+class Cancelled(Exception):
+    """The file was removed while it was being read, so the work stopped."""
+
+
 @dataclass
 class PageText:
     page: int          # 1-based
@@ -92,9 +96,10 @@ def _ocr_png(png: bytes) -> str:
     return pytesseract.image_to_string(Image.open(io.BytesIO(png)), lang=OCR_LANG, config="--psm 3")
 
 
-def extract_pdf(data: bytes, ocr: bool | None = None, progress=None) -> Result:
+def extract_pdf(data: bytes, ocr: bool | None = None, progress=None, cancelled=None) -> Result:
     """Extract text from PDF bytes. ocr=None → use OCR if Tesseract is installed.
-    progress: optional callback(done, total) while OCR runs."""
+    progress: optional callback(done, total) while OCR runs.
+    cancelled: optional callback() -> bool, checked between pages; True stops with Cancelled."""
     use_ocr = tesseract_available() if ocr is None else ocr
     try:
         doc = pymupdf.open(stream=data, filetype="pdf")
@@ -107,6 +112,9 @@ def extract_pdf(data: bytes, ocr: bool | None = None, progress=None) -> Result:
     texts: list[str] = []
     scanned: list[int] = []  # 0-based indexes of pages to OCR
     for i, page in enumerate(doc):
+        if cancelled and i % 10 == 0 and cancelled():
+            doc.close()
+            raise Cancelled()
         text = page.get_text("text", sort=True)
         texts.append(text)
         if _needs_ocr(page, text):
@@ -125,6 +133,11 @@ def extract_pdf(data: bytes, ocr: bool | None = None, progress=None) -> Result:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = {pool.submit(_ocr_png, _render(doc[i])): i for i in scanned}
             for n, fut in enumerate(as_completed(futures), start=1):
+                if cancelled and cancelled():
+                    for f in futures:
+                        f.cancel()   # pages not started yet are skipped
+                    doc.close()
+                    raise Cancelled()
                 i = futures[fut]
                 try:
                     ocr_text[i] = fut.result()

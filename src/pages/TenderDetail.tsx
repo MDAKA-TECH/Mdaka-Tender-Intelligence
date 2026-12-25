@@ -178,10 +178,22 @@ export default function TenderDetail({ id, company, user, onBack, onOpenVault }:
   };
 
   // Word files open as the PDF the worker made from them (once it has), so they look the same everywhere.
+  // The tab is opened during the click itself: opening it after waiting for the link gets it blocked as a pop-up.
   const openPdf = async (f: TenderFile) => {
-    const { data, error: e } = await supabase.storage.from(TENDER_BUCKET).createSignedUrl(f.preview_path || f.file_path, 60);
-    if (e || !data) return toast(friendlyError(e));
-    window.open(data.signedUrl, '_blank', 'noopener');
+    const tab = window.open('', '_blank');
+    if (tab) {
+      tab.opener = null;
+      tab.document.title = f.file_name;
+      tab.document.body.style.cssText = 'font: 15px system-ui, sans-serif; padding: 24px; color: #555';
+      tab.document.body.textContent = 'Opening ' + f.file_name + '…';
+    }
+    const { data, error: e } = await supabase.storage.from(TENDER_BUCKET).createSignedUrl(f.preview_path || f.file_path, 300);
+    if (e || !data) {
+      tab?.close();
+      return toast(friendlyError(e));
+    }
+    if (tab) tab.location.href = data.signedUrl;
+    else window.location.assign(data.signedUrl);   // pop-ups fully blocked: open it here instead
   };
 
   if (error)
