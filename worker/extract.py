@@ -7,6 +7,7 @@ No Supabase code here, so it can be tested on local files:  python extract.py so
 from __future__ import annotations
 
 import io
+import os
 import re
 import shutil
 import sys
@@ -17,7 +18,12 @@ import pymupdf  # PyMuPDF
 MIN_WORDS = 25        # fewer words than this on a page with images → probably scanned
 OCR_DPI = 300
 OCR_LANG = "eng"
-OCR_WORKERS = 0      # 0 = one per CPU core
+OCR_WORKERS = 0      # 0 = one per CPU core, minus one (leaves room for the rest of the server)
+OCR_PAGE_TIMEOUT = 180  # seconds; a page that takes longer is skipped with a warning
+
+# Tesseract starts several threads per page by default. We already OCR several pages at once, so
+# that oversubscribes the CPU badly (load 15 on 4 cores, pages taking 20 minutes). One thread each.
+os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 _word = re.compile(r"[A-Za-z0-9]{2,}")
 
@@ -93,7 +99,11 @@ def _ocr_png(png: bytes) -> str:
     import pytesseract
     from PIL import Image
 
-    return pytesseract.image_to_string(Image.open(io.BytesIO(png)), lang=OCR_LANG, config="--psm 3")
+    try:
+        return pytesseract.image_to_string(Image.open(io.BytesIO(png)), lang=OCR_LANG, config="--psm 3",
+                                           timeout=OCR_PAGE_TIMEOUT)
+    except RuntimeError as e:  # pytesseract raises RuntimeError on timeout
+        raise RuntimeError(f"took longer than {OCR_PAGE_TIMEOUT}s, skipped") from e
 
 
 def extract_pdf(data: bytes, ocr: bool | None = None, progress=None, cancelled=None) -> Result:
@@ -127,9 +137,7 @@ def extract_pdf(data: bytes, ocr: bool | None = None, progress=None, cancelled=N
     if scanned:
         # Tesseract runs as a separate process per page, so threads give real parallelism.
         from concurrent.futures import ThreadPoolExecutor, as_completed
-        import os
-
-        workers = max(1, min(OCR_WORKERS or (os.cpu_count() or 2), len(scanned)))
+        workers = max(1, min(OCR_WORKERS or max(1, (os.cpu_count() or 2) - 1), len(scanned)))
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = {pool.submit(_ocr_png, _render(doc[i])): i for i in scanned}
             for n, fut in enumerate(as_completed(futures), start=1):
